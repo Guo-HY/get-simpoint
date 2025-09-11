@@ -12,15 +12,18 @@ PWD = $(shell pwd)
 TOOLCHAIN_ARCH = loongarch64-unknown-linux-gnu
 CROSS_COMPILE = $(COMPILER_HOME)/bin/$(TOOLCHAIN_ARCH)-
 
-# ramfs
-BASE_RAMFS_OUTDIR = $(PWD)/output_files/base_dir
-RAMFS_OUTDIR = $(PWD)/output_files/ramfs
-# ld.so path in the ramfs
-LD_SO = # /lib64/ld.so.1
-# ramfs options
 # spec06 or spec17r
 SUITE = spec17r
 RATE = 1
+
+OUTPUT=output_$(SUITE)
+
+# ramfs
+BASE_RAMFS_OUTDIR = $(PWD)/$(OUTPUT)/base_dir
+RAMFS_OUTDIR = $(PWD)/$(OUTPUT)/ramfs
+# ld.so path in the ramfs
+LD_SO = # /lib64/ld.so.1
+# ramfs options
 
 include $(SUITE).mk
 
@@ -37,7 +40,7 @@ LIBBBVNAIVE=$(LA_EMU_HOME)/plugins/libbbv_naive.so
 LIBSIMPOINT=$(LA_EMU_HOME)/plugins/libsimpoint.so
 
 # linux
-LINUX_OUTDIR = $(PWD)/output_files/linux
+LINUX_OUTDIR = $(PWD)/$(OUTPUT)/linux
 LINUX_CFG=tiny_defconfig
 LINUX_CFG_PATH=$(LINUX_HOME)/arch/loongarch/configs/$(LINUX_CFG)
 LINUX_BUILD_DIR=$(LINUX_HOME)/build_loongarch
@@ -45,10 +48,11 @@ LINUX_LIST = $(patsubst %,%.vmlinux,$(RAMFS_LIST))
 
 # simpoint
 SIMPOINT=$(PWD)/projects/SimPoint.3.2/bin/simpoint
-SIMPOINT_OUTDIR = $(PWD)/output_files/simpoint
+SIMPOINT_OUTDIR = $(PWD)/$(OUTPUT)/simpoint
 # for simpoint run
-SM_INTERVAL=100000000
-SIMPOINT_FLAGS = -maxK 30 -numInitSeeds 5 -iters 1000
+SM_INTERVAL=10000000
+WARMUP_NUM=9
+SIMPOINT_FLAGS = -maxK 30 -numInitSeeds 5 -iters 1000 -coveragePct 0.9
 
 ##############################################################
 
@@ -91,7 +95,7 @@ linux: $(patsubst %,%.vmlinux,$(RAMFS_LIST))
 	make -C $(LINUX_HOME) ARCH=loongarch CROSS_COMPILE=$(CROSS_COMPILE) O=$(LINUX_BUILD_DIR) $(LINUX_CFG)
 
 %.vmlinux_build: %.vmlinux_config
-	make -C $(LINUX_HOME) ARCH=loongarch CROSS_COMPILE=$(CROSS_COMPILE) O=$(LINUX_BUILD_DIR) vmlinux -j 4
+	make -C $(LINUX_HOME) ARCH=loongarch CROSS_COMPILE=$(CROSS_COMPILE) O=$(LINUX_BUILD_DIR) vmlinux -j 32
 
 linux_clean:
 	rm -rf $(LINUX_OUTDIR)
@@ -161,7 +165,7 @@ ckpt_clean:
 	rm -rf $(SIMPOINT_OUTDIR)
 
 clean:
-	rm -rf output_files
+	rm -rf $(OUTPUT)
 
 help:
 	@echo "step 1: make ramfs 				# generate ramfs use benchmark"

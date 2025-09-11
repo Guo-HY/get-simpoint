@@ -8,6 +8,8 @@ parser = argparse.ArgumentParser(description="Generate simpoint checkpoint json 
 parser.add_argument("--name", required=True, help="name of the output file")
 parser.add_argument("--checkpoint", required=True, help="simpoint checkpoint dir path")
 parser.add_argument("--sm-interval", required=True, help="simpoint interval")
+parser.add_argument("--warmup-num", required=True, help="warmup interval num")
+parser.add_argument("--coverage", type=float, required=True, help="simpoint coverage")
 
 output = {}
 workload_infos = []
@@ -48,6 +50,9 @@ def main():
     args = parser.parse_args()
     
     output["sm_interval"] = args.sm_interval
+    output["warmup_num"] = args.warmup_num
+    
+    coverage = args.coverage
 
     root_dir = args.checkpoint
 
@@ -73,10 +78,24 @@ def main():
             }
             ckpt_infos.append(ckpt_info)
         
-        ckpt_infos = sorted(ckpt_infos, key=lambda x: x['id'])
+        ckpt_infos = sorted(
+            ckpt_infos,
+            key=lambda x: float(x['weight']),
+            reverse=True
+        )
+        
+        accum_weight = 0.0
+        select_ckpt_infos = []
+        for info in ckpt_infos:
+            accum_weight += float(info['weight'])
+            select_ckpt_infos.append(info)
+            if accum_weight >= coverage:
+                break
+
         workload_info = {
             "name" : workload,
-            "simpoints" : ckpt_infos
+            "coverage": accum_weight,
+            "simpoints" : select_ckpt_infos
         }
         workload_infos.append(workload_info)
     
