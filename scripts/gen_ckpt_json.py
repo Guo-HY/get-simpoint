@@ -46,6 +46,15 @@ def extract_ckpt_id(checkpoint_name):
         exit(1)
     return id
 
+def get_icount(workload_path):
+    with open(os.path.join(workload_path, "bbv_naive.log"), "rt") as f:
+        lines = f.readlines()
+    for i in range(len(lines)):
+        if lines[i].startswith("icount:"):
+            assert lines[i-1].startswith("[INST HACK] ibar 65 end")
+            return int(lines[i].split(' ')[0].removeprefix("icount:"))
+    raise ValueError("Cannot find icount")
+    
 def main():
     args = parser.parse_args()
     
@@ -94,6 +103,7 @@ def main():
 
         workload_info = {
             "name" : workload,
+            "icount" : get_icount(workload_path),
             "coverage": accum_weight,
             "simpoints" : select_ckpt_infos
         }
