@@ -2,18 +2,17 @@
 # config #####################################################
 
 # 用来编译内核和ramfs的init.c的编译器
-COMPILER_HOME = /home/ghy/loongson/la64-toolchain/x86_64-cross-tools-loongarch64-binutils_2.44-gcc_15.1.0-glibc_2.41
-LA_EMU_HOME=/home/ghy/loongson/la_emu_internal
-LINUX_HOME=/home/ghy/loongson/linux/linux
-
+COMPILER_HOME = /home/guohongyu/ghy/benchmark/get-simpoint-dacapo/deps/x86_64-cross-tools-loongarch64-binutils_2.44-gcc_15.1.0-glibc_2.41
+LA_EMU_HOME=/home/guohongyu/ghy/benchmark/get-simpoint-dacapo/deps/la_emu
+LINUX_HOME=/home/guohongyu/ghy/benchmark/get-simpoint-dacapo/deps/linux
+SYSROOT = /home/guohongyu/ghy/benchmark/get-simpoint-dacapo/deps/sysroot_binutils2.44_gcc15.1.0_glibc2.41
 PWD = $(shell pwd)
 
 # compile tool chain
 TOOLCHAIN_ARCH = loongarch64-unknown-linux-gnu
 CROSS_COMPILE = $(COMPILER_HOME)/bin/$(TOOLCHAIN_ARCH)-
 
-# spec06 or spec17r
-SUITE = spec17r
+SUITE = dacapo
 RATE = 1
 
 OUTPUT=output_$(SUITE)
@@ -22,7 +21,7 @@ OUTPUT=output_$(SUITE)
 BASE_RAMFS_OUTDIR = $(PWD)/$(OUTPUT)/base_dir
 RAMFS_OUTDIR = $(PWD)/$(OUTPUT)/ramfs
 # ld.so path in the ramfs
-LD_SO = # /lib64/ld.so.1
+LD_SO = /lib64/ld-linux-loongarch-lp64d.so.1
 # ramfs options
 
 include $(SUITE).mk
@@ -41,7 +40,7 @@ LIBSIMPOINT=$(LA_EMU_HOME)/plugins/libsimpoint.so
 
 # linux
 LINUX_OUTDIR = $(PWD)/$(OUTPUT)/linux
-LINUX_CFG=tiny_defconfig
+LINUX_CFG=java_defconfig
 LINUX_CFG_PATH=$(LINUX_HOME)/arch/loongarch/configs/$(LINUX_CFG)
 LINUX_BUILD_DIR=$(LINUX_HOME)/build_loongarch
 LINUX_LIST = $(patsubst %,%.vmlinux,$(RAMFS_LIST))
@@ -50,8 +49,8 @@ LINUX_LIST = $(patsubst %,%.vmlinux,$(RAMFS_LIST))
 SIMPOINT=$(PWD)/projects/SimPoint.3.2/bin/simpoint
 SIMPOINT_OUTDIR = $(PWD)/$(OUTPUT)/simpoint
 # for simpoint run
-SM_INTERVAL=10000000
-WARMUP_NUM=9
+SM_INTERVAL=50000000
+WARMUP_NUM=1
 SIMPOINT_FLAGS = -maxK 30 -numInitSeeds 5 -iters 1000 -coveragePct 0.9
 
 ##############################################################
@@ -68,7 +67,7 @@ $(BASE_RAMFS_OUTDIR)/.gen: $(INIT_SRCS)
 
 	mkdir -p $(BASE_RAMFS_OUTDIR)
 	$(CROSS_COMPILE)gcc -static -o $(BASE_RAMFS_OUTDIR)/init $(INIT_SRCS)
-# cp -a $(COMPILER_HOME)/sysroot/* $(BASE_RAMFS_OUTDIR)/
+	cp -a $(SYSROOT)/* $(BASE_RAMFS_OUTDIR)/
 
 	touch $@
 
@@ -76,7 +75,7 @@ ramfs: $(patsubst %,%.ramfs,$(BENCH_LIST))
 
 %.ramfs: $(BASE_RAMFS_TARGET)
 	mkdir -p $(RAMFS_OUTDIR)
-	./scripts/gen_spec_ramfs.py $($(SUITE).bench_dir)/$*/run/$($(SUITE).run) $* $(RATE) $(BASE_RAMFS_OUTDIR) $(RAMFS_OUTDIR) $(LD_SO) >$(RAMFS_OUTDIR)/$*.log 2>&1
+	./scripts/gen_dacapo_ramfs.py $(JAVA_HOME) $(DACAPO_JAR) $(DACAPO_HOME) $* $(BASE_RAMFS_OUTDIR) $(RAMFS_OUTDIR) $(LD_SO) >$(RAMFS_OUTDIR)/$*.log 2>&1
 	echo "Generated $*"
 
 ramfs_clean:

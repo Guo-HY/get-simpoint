@@ -7,6 +7,7 @@
 #include <sched.h>
 #include <fcntl.h>
 #include <errno.h>
+#include <time.h>
 #include <sys/wait.h>
 #include <sys/resource.h>
 #include <sys/time.h>
@@ -14,6 +15,10 @@
 #include <sys/stat.h>
 #include <sys/reboot.h>
 #include <sys/sysmacros.h>
+#include <sys/ioctl.h>
+#include <net/if.h>
+#include <arpa/inet.h>
+#include <netinet/in.h>
 
 char filename_stdin[1024];
 char filename_stdout[1024];
@@ -61,6 +66,40 @@ void mount_special(const char *path, const char *fs) {
     }
 }
 
+/* 递归创建 /a/b/c 这种多级目录 */
+static int mkdir_p(const char *path, mode_t mode) {
+    char tmp[1024];
+    size_t len = strnlen(path, sizeof(tmp)-1);
+    if (len == 0 || len >= sizeof(tmp)) return -1;
+    memcpy(tmp, path, len+1);
+
+    if (tmp[len-1] == '/') tmp[len-1] = '\0';
+
+    for (char *p = tmp + 1; *p; ++p) {
+        if (*p == '/') {
+            *p = '\0';
+            if (mkdir(tmp, mode) != 0 && errno != EEXIST) {
+                fprintf(stderr, "mkdir(%s): %s\n", tmp, strerror(errno));
+                return -1;
+            }
+            *p = '/';
+        }
+    }
+    if (mkdir(tmp, mode) != 0 && errno != EEXIST) {
+        fprintf(stderr, "mkdir(%s): %s\n", tmp, strerror(errno));
+        return -1;
+    }
+    return 0;
+}
+
+static void mount_tmpfs_with_opts(const char *target, const char *opts) {
+    fprintf(stderr, "mount tmpfs %s (%s)\n", target, opts ? opts : "");
+    if (mkdir_p(target, 0777) != 0) return;                // 用递归版本
+    if (mount("tmpfs", target, "tmpfs", 0, opts) != 0) {
+        fprintf(stderr, "mount tmpfs: %s\n", strerror(errno));
+    }
+}
+
 int redirect_fd(const char *path, int fd, int output) {
     int flags = output ? O_WRONLY|O_CREAT|O_TRUNC : O_RDONLY;
     int redir_fd = open(path, flags);
@@ -90,6 +129,135 @@ void show_file_content(const char *path) {
     }
 
     fclose(file);
+}
+
+/* 在最小 rootfs 环境内设置主机名 + 本地解析 + 回环接口 */
+static void setup_hostname_and_local_resolution(const char *hname)
+{
+    /* 1) 主机名 */
+    if (sethostname(hname, strlen(hname)) != 0) {
+        fprintf(stderr, "[init] sethostname: %s\n", strerror(errno));
+    }
+
+    /* 2) /etc 目录 */
+    mkdir_if_needed("/etc");
+
+    /* /etc/hostname */
+    {
+        int fd = open("/etc/hostname", O_WRONLY|O_CREAT|O_TRUNC, 0644);
+        if (fd >= 0) {
+            dprintf(fd, "%s\n", hname);
+            close(fd);
+        } else {
+            fprintf(stderr, "[init] write /etc/hostname: %s\n", strerror(errno));
+        }
+    }
+
+    /* /etc/hosts */
+    {
+        int fd = open("/etc/hosts", O_WRONLY|O_CREAT|O_TRUNC, 0644);
+        if (fd >= 0) {
+            dprintf(fd,
+                "127.0.0.1\tlocalhost %s\n"
+                "::1\t\tlocalhost\n", hname);
+            close(fd);
+        } else {
+            fprintf(stderr, "[init] write /etc/hosts: %s\n", strerror(errno));
+        }
+    }
+
+    /* /etc/nsswitch.conf（让 glibc 先查 files） */
+    {
+        int fd = open("/etc/nsswitch.conf", O_WRONLY|O_CREAT|O_TRUNC, 0644);
+        if (fd >= 0) {
+            dprintf(fd, "hosts: files dns\n");
+            close(fd);
+        } else {
+            fprintf(stderr, "[init] write /etc/nsswitch.conf: %s\n", strerror(errno));
+        }
+    }
+
+    /* 3) 把 lo up + 配置 127.0.0.1/8 */
+    int s = socket(AF_INET, SOCK_DGRAM, 0);
+    if (s < 0) {
+        fprintf(stderr, "[init] socket(AF_INET): %s\n", strerror(errno));
+        return;
+    }
+
+    struct ifreq ifr;
+    memset(&ifr, 0, sizeof(ifr));
+    snprintf(ifr.ifr_name, sizeof(ifr.ifr_name), "lo");
+
+    /* 设置地址 127.0.0.1 */
+    struct sockaddr_in *sin = (struct sockaddr_in*)&ifr.ifr_addr;
+    sin->sin_family = AF_INET;
+    inet_pton(AF_INET, "127.0.0.1", &sin->sin_addr);
+    if (ioctl(s, SIOCSIFADDR, &ifr) < 0) {
+        /* 某些内核/权限下可能已存在，失败可忽略 */
+        fprintf(stderr, "[init] SIOCSIFADDR(lo): %s\n", strerror(errno));
+    }
+
+    /* 设置掩码 255.0.0.0（/8） */
+    memset(&ifr, 0, sizeof(ifr));
+    snprintf(ifr.ifr_name, sizeof(ifr.ifr_name), "lo");
+    sin = (struct sockaddr_in*)&ifr.ifr_netmask;
+    sin->sin_family = AF_INET;
+    inet_pton(AF_INET, "255.0.0.0", &sin->sin_addr);
+    if (ioctl(s, SIOCSIFNETMASK, &ifr) < 0) {
+        fprintf(stderr, "[init] SIOCSIFNETMASK(lo): %s\n", strerror(errno));
+    }
+
+    /* up + running 标志 */
+    memset(&ifr, 0, sizeof(ifr));
+    snprintf(ifr.ifr_name, sizeof(ifr.ifr_name), "lo");
+    if (ioctl(s, SIOCGIFFLAGS, &ifr) == 0) {
+        ifr.ifr_flags |= IFF_UP | IFF_RUNNING;
+        if (ioctl(s, SIOCSIFFLAGS, &ifr) < 0) {
+            fprintf(stderr, "[init] SIOCSIFFLAGS(lo up): %s\n", strerror(errno));
+        }
+    } else {
+        fprintf(stderr, "[init] SIOCGIFFLAGS(lo): %s\n", strerror(errno));
+    }
+
+    close(s);
+    fprintf(stderr, "[init] hostname+hosts+lo configured: %s\n", hname);
+}
+
+/* 设定系统实时时钟（UTC）。传入 UNIX epoch 秒，比如 1704067200 = 2024-01-01 00:00:00 UTC */
+static void set_system_time_epoch(time_t epoch)
+{
+    struct timespec ts = { .tv_sec = epoch, .tv_nsec = 0 };
+    if (clock_settime(CLOCK_REALTIME, &ts) != 0) {
+        fprintf(stderr, "[init] clock_settime: %s\n", strerror(errno));
+    } else {
+        fprintf(stderr, "[init] CLOCK_REALTIME set to %ld\n", (long)epoch);
+    }
+}
+
+/* 方便从“YYYY-MM-DD hh:mm:ss”设 UTC 时间（不依赖外部命令） */
+static void set_system_time_utc_string(const char *iso)
+{
+    struct tm tm = {0};
+    if (sscanf(iso, "%d-%d-%d %d:%d:%d",
+               &tm.tm_year, &tm.tm_mon, &tm.tm_mday,
+               &tm.tm_hour, &tm.tm_min, &tm.tm_sec) == 6) {
+        tm.tm_year -= 1900;  // tm 基准是 1900
+        tm.tm_mon  -= 1;     // 0-11
+        /* 用 timegm 把 UTC tm 转成 epoch；如果你的 libc 没有 timegm，可以：
+           setenv("TZ","UTC",1); tzset(); time_t e = mktime(&tm); 之后再还原 TZ。 */
+#ifdef _GNU_SOURCE
+        time_t e = timegm(&tm);
+#else
+        char *oldtz = getenv("TZ");
+        setenv("TZ","UTC",1); tzset();
+        time_t e = mktime(&tm);
+        if (oldtz) setenv("TZ", oldtz, 1); else unsetenv("TZ");
+        tzset();
+#endif
+        set_system_time_epoch(e);
+    } else {
+        fprintf(stderr, "[init] bad datetime string: %s\n", iso);
+    }
 }
 
 pid_t invoke(int copy_id)
@@ -147,6 +315,12 @@ pid_t invoke(int copy_id)
     }
 
     //fprintf(stderr, "execv\n");
+    setenv("LD_LIBRARY_PATH", "/usr/lib:/usr/lib64", 1); 
+    setenv("JAVA_TOOL_OPTIONS",
+        "-Djava.net.preferIPv4Stack=true "
+        "-Djava.net.preferIPv6Addresses=false "
+        "-Dcassandra.storagedir=/mnt/ramdisk",
+       1);
     test_begin();
     execv(exec_argv[0], exec_argv);
 
@@ -196,6 +370,10 @@ int test_main(int argc, char *argv[])
     mount_special("/proc", "proc");
     mount_special("/sys", "sysfs");
     mount_special("/dev", "devtmpfs");
+    mount_tmpfs_with_opts("/tmp", "size=2G,mode=1777");
+    mount_tmpfs_with_opts("/mnt/ramdisk", "size=2G,mode=0777");
+    setup_hostname_and_local_resolution("dacapo-node");
+    set_system_time_utc_string("2024-01-01 00:00:00");
     set_stack_unlimited();
 
     struct timeval t_begin, t_end;
@@ -283,13 +461,13 @@ int main(int argc, char *argv[])
     stderr = fdopen(dup(STDERR_FILENO), "w");
     res = test_main(argc, argv);
 
-    // for (int idx = 0; idx < rate_num; idx++) {
-    //     char filepath[1024];
-    //     sprintf(filepath, "%s.%d/%s", work_dir, idx, filename_stdout);
-    //     show_file_content(filepath);
-    //     sprintf(filepath, "%s.%d/%s", work_dir, idx, filename_stderr);
-    //     show_file_content(filepath);
-    // }
+    for (int idx = 0; idx < rate_num; idx++) {
+        char filepath[1024];
+        sprintf(filepath, "%s.%d/%s", work_dir, idx, filename_stdout);
+        show_file_content(filepath);
+        sprintf(filepath, "%s.%d/%s", work_dir, idx, filename_stderr);
+        show_file_content(filepath);
+    }
 
     fprintf(stderr, "%s\n", res ? "xxyyzz-FAILURE" : "xxyyzz-SUCCESS");
     fflush(NULL);
