@@ -25,7 +25,7 @@ print(f"generating {ramfs_name}")
 invoke(f"mkdir -p {ramfs_dir}")
 invoke(f"rm -rf  {ramfs_dir}")
 invoke(f"cp -r {base_ramfs_dir} {ramfs_dir}")
-# invoke(f"mkdir {ramfs_dir}/tmp")
+invoke(f"mkdir {ramfs_dir}/tmp")
 invoke(f"mkdir {ramfs_dir}/run")
 invoke(f"mkdir {ramfs_dir}/dev")
 invoke(f"touch {ramfs_dir}/dev/console")
@@ -36,7 +36,7 @@ with open(os.path.join(ramfs_dir, "init.cmd"), 'w') as f:
     print(f"r 1",file=f)
     java_path = './' + os.path.basename(java_dir) + '/bin/java'
     dacapo_jar_path = os.path.basename(dacapo_jar)
-    cmd = pre_cmd + java_path + ' -jar ' + dacapo_jar_path + ' -f 1000 ' + bench_name
+    cmd = pre_cmd + java_path + ' -jar ' + dacapo_jar_path + ' -f 9999999 ' + bench_name
     print(f"c {cmd}",file=f)
     
 invoke(f"cp -r {java_dir} {ramfs_dir}/run")

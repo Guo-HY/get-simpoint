@@ -2,10 +2,10 @@
 # config #####################################################
 
 # 用来编译内核和ramfs的init.c的编译器
-COMPILER_HOME = /home/guohongyu/ghy/benchmark/get-simpoint-dacapo/deps/x86_64-cross-tools-loongarch64-binutils_2.44-gcc_15.1.0-glibc_2.41
-LA_EMU_HOME=/home/guohongyu/ghy/benchmark/get-simpoint-dacapo/deps/la_emu
-LINUX_HOME=/home/guohongyu/ghy/benchmark/get-simpoint-dacapo/deps/linux
-SYSROOT = /home/guohongyu/ghy/benchmark/get-simpoint-dacapo/deps/sysroot_binutils2.44_gcc15.1.0_glibc2.41
+COMPILER_HOME = /mnt/share/share/guohongyu/get-simpoint-dacapo/deps/x86_64-cross-tools-loongarch64-binutils_2.44-gcc_15.1.0-glibc_2.41
+LA_EMU_HOME=/mnt/share/share/guohongyu/get-simpoint-dacapo/deps/la_emu
+LINUX_HOME=/mnt/share/share/guohongyu/get-simpoint-dacapo/deps/linux
+SYSROOT = /mnt/share/share/guohongyu/get-simpoint-dacapo/deps/sysroot_binutils2.44_gcc15.1.0_glibc2.41
 PWD = $(shell pwd)
 
 # compile tool chain

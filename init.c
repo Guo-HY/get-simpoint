@@ -19,6 +19,7 @@
 #include <net/if.h>
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <sys/statvfs.h>
 
 char filename_stdin[1024];
 char filename_stdout[1024];
@@ -260,6 +261,18 @@ static void set_system_time_utc_string(const char *iso)
     }
 }
 
+static void show_fs_free(const char* path) {
+    struct statvfs v;
+    if (statvfs(path, &v) == 0) {
+        unsigned long long freeb = (unsigned long long)v.f_bavail * v.f_frsize;
+        fprintf(stderr, "[init] statvfs(%s): bavail=%llu, frsize=%lu, free=%llu bytes (~%.2f MB)\n",
+                path, (unsigned long long)v.f_bavail, (unsigned long)v.f_frsize,
+                freeb, freeb/1024.0/1024.0);
+    } else {
+        fprintf(stderr, "[init] statvfs(%s) failed: %s\n", path, strerror(errno));
+    }
+}
+
 pid_t invoke(int copy_id)
 {
     pid_t pid = fork();
@@ -318,8 +331,7 @@ pid_t invoke(int copy_id)
     setenv("LD_LIBRARY_PATH", "/usr/lib:/usr/lib64", 1); 
     setenv("JAVA_TOOL_OPTIONS",
         "-Djava.net.preferIPv4Stack=true "
-        "-Djava.net.preferIPv6Addresses=false "
-        "-Dcassandra.storagedir=/mnt/ramdisk",
+        "-Djava.net.preferIPv6Addresses=false ",
        1);
     test_begin();
     execv(exec_argv[0], exec_argv);
@@ -370,8 +382,7 @@ int test_main(int argc, char *argv[])
     mount_special("/proc", "proc");
     mount_special("/sys", "sysfs");
     mount_special("/dev", "devtmpfs");
-    mount_tmpfs_with_opts("/tmp", "size=2G,mode=1777");
-    mount_tmpfs_with_opts("/mnt/ramdisk", "size=2G,mode=0777");
+    mount_tmpfs_with_opts("/run/scratch", "size=8G,mode=0777"); // for cassandra
     setup_hostname_and_local_resolution("dacapo-node");
     set_system_time_utc_string("2024-01-01 00:00:00");
     set_stack_unlimited();
