@@ -85,9 +85,14 @@ def main():
 
         for workload in workloads:
             name = workload["name"]
+            if '.' in name:
+                base, ext = name.rsplit('.', 1)
+                safe_name = f"{base}_{ext}"
+            else:
+                safe_name = name
             icount = workload["icount"]
 
-            workload_dir = os.path.join(target, name)
+            workload_dir = os.path.join(target, safe_name)
             os.makedirs(workload_dir, exist_ok=True)
 
             # 写 stat-trace.csv（每个 workload 一份）
