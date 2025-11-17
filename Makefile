@@ -2,17 +2,17 @@
 # config #####################################################
 
 # 用来编译内核和ramfs的init.c的编译器
-COMPILER_HOME = /mnt/share/share/guohongyu/get-simpoint-dacapo/deps/x86_64-cross-tools-loongarch64-binutils_2.44-gcc_15.1.0-glibc_2.41
-LA_EMU_HOME=/mnt/share/share/guohongyu/get-simpoint-dacapo/deps/la_emu
-LINUX_HOME=/mnt/share/share/guohongyu/get-simpoint-dacapo/deps/linux
-SYSROOT = /mnt/share/share/guohongyu/get-simpoint-dacapo/deps/sysroot_binutils2.44_gcc15.1.0_glibc2.41
+COMPILER_HOME = /mnt/share/share/guohongyu/get-simpoint-renaissance/deps/x86_64-cross-tools-loongarch64-binutils_2.44-gcc_15.1.0-glibc_2.41
+LA_EMU_HOME=/mnt/share/share/guohongyu/get-simpoint-renaissance/deps/la_emu
+LINUX_HOME=/mnt/share/share/guohongyu/get-simpoint-renaissance/deps/linux
+SYSROOT = /mnt/share/share/guohongyu/get-simpoint-renaissance/deps/sysroot_binutils2.44_gcc15.1.0_glibc2.41
 PWD = $(shell pwd)
 
 # compile tool chain
 TOOLCHAIN_ARCH = loongarch64-unknown-linux-gnu
 CROSS_COMPILE = $(COMPILER_HOME)/bin/$(TOOLCHAIN_ARCH)-
 
-SUITE = dacapo
+SUITE = renaissance
 RATE = 1
 
 OUTPUT=output_$(SUITE)
@@ -75,7 +75,7 @@ ramfs: $(patsubst %,%.ramfs,$(BENCH_LIST))
 
 %.ramfs: $(BASE_RAMFS_TARGET)
 	mkdir -p $(RAMFS_OUTDIR)
-	./scripts/gen_dacapo_ramfs.py $(JAVA_HOME) $(DACAPO_JAR) $(DACAPO_HOME) $* $(BASE_RAMFS_OUTDIR) $(RAMFS_OUTDIR) $(LD_SO) >$(RAMFS_OUTDIR)/$*.log 2>&1
+	./scripts/gen_renaissance_ramfs.py $(JAVA_HOME) $(RENAISSANCE_JAR) $* $(BASE_RAMFS_OUTDIR) $(RAMFS_OUTDIR) $(LD_SO) >$(RAMFS_OUTDIR)/$*.log 2>&1
 	echo "Generated $*"
 
 ramfs_clean:

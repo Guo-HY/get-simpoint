@@ -289,7 +289,7 @@ pid_t invoke(int copy_id)
 
     // in child
 
-    sprintf(cwd, "%s.%d", work_dir, copy_id);
+    sprintf(cwd, "%s", work_dir);
     //fprintf(stderr, "chdir to %s\n", cwd);
     if (chdir(cwd) < 0) {
         fprintf(stderr, "chdir: %s\n", strerror(errno));
@@ -329,10 +329,10 @@ pid_t invoke(int copy_id)
 
     //fprintf(stderr, "execv\n");
     setenv("LD_LIBRARY_PATH", "/usr/lib:/usr/lib64", 1); 
-    setenv("JAVA_TOOL_OPTIONS",
-        "-Djava.net.preferIPv4Stack=true "
-        "-Djava.net.preferIPv6Addresses=false ",
-       1);
+    // setenv("JAVA_TOOL_OPTIONS",
+    //     "-Djava.net.preferIPv4Stack=true "
+    //     "-Djava.net.preferIPv6Addresses=false ",
+    //    1);
     test_begin();
     execv(exec_argv[0], exec_argv);
 
@@ -382,8 +382,8 @@ int test_main(int argc, char *argv[])
     mount_special("/proc", "proc");
     mount_special("/sys", "sysfs");
     mount_special("/dev", "devtmpfs");
-    mount_tmpfs_with_opts("/run/scratch", "size=8G,mode=0777"); // for cassandra
-    setup_hostname_and_local_resolution("dacapo-node");
+    mount_tmpfs_with_opts("/run/tmpfs", "size=8G,mode=0777");
+    setup_hostname_and_local_resolution("renaissance-node");
     set_system_time_utc_string("2024-01-01 00:00:00");
     set_stack_unlimited();
 
@@ -474,9 +474,9 @@ int main(int argc, char *argv[])
 
     for (int idx = 0; idx < rate_num; idx++) {
         char filepath[1024];
-        sprintf(filepath, "%s.%d/%s", work_dir, idx, filename_stdout);
+        sprintf(filepath, "%s/%s", work_dir, filename_stdout);
         show_file_content(filepath);
-        sprintf(filepath, "%s.%d/%s", work_dir, idx, filename_stderr);
+        sprintf(filepath, "%s/%s", work_dir, filename_stderr);
         show_file_content(filepath);
     }
 
