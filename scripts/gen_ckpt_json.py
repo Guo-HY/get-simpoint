@@ -47,13 +47,21 @@ def extract_ckpt_id(checkpoint_name):
     return id
 
 def get_icount(workload_path):
-    with open(os.path.join(workload_path, "bbv_naive.log"), "rt") as f:
-        lines = f.readlines()
-    for i in range(len(lines)):
-        if lines[i].startswith("icount:"):
-            assert lines[i-1].startswith("[INST HACK] ibar 65 end")
-            return int(lines[i].split(' ')[0].removeprefix("icount:"))
-    raise ValueError("Cannot find icount")
+    kern_inst = None
+    user_inst = None
+
+    log_path = os.path.join(workload_path, "bbv_naive.log")
+    with open(log_path, "rt") as f:
+        for line in f:
+            if line.startswith("kern, COUNTER_INST:"):
+                kern_inst = int(line.split(":", 1)[1].strip())
+            elif line.startswith("user, COUNTER_INST:"):
+                user_inst = int(line.split(":", 1)[1].strip())
+
+    if kern_inst is None or user_inst is None:
+        raise ValueError("Cannot find kern/user COUNTER_INST in log")
+
+    return kern_inst + user_inst
     
 def main():
     args = parser.parse_args()
@@ -76,6 +84,8 @@ def main():
         ckpt_infos = []
         
         checkpoints = [d for d in os.listdir(workload_path) if os.path.isdir(os.path.join(workload_path, d))]
+        if len(checkpoints) == 0:
+            continue
         for checkpoint in checkpoints:
             checkpoint_path = os.path.abspath(os.path.join(workload_path, checkpoint))
             ckpt_id = extract_ckpt_id(checkpoint)
