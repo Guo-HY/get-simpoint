@@ -96,12 +96,12 @@ FVParser::FVParser(FILE *input_file) {
     input = input_file;
     lineNumber = 0;
 }
-
-
+const int BUF_SIZE = 1<<30;
+char buffer[BUF_SIZE];
 bool FVParser::nextLine(list<FVParserToken> *result) {
     string line;
-    const int BUF_SIZE = 1024 * 1024;
-    char buffer[BUF_SIZE];
+    // const int BUF_SIZE = 1024 * 1024;
+    // char buffer[BUF_SIZE];
     buffer[0] = '\0';
     do {
         fgets(buffer, BUF_SIZE, input);

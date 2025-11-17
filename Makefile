@@ -51,7 +51,7 @@ SIMPOINT_OUTDIR = $(PWD)/$(OUTPUT)/simpoint
 # for simpoint run
 SM_INTERVAL=50000000
 WARMUP_NUM=1
-SIMPOINT_FLAGS = -maxK 30 -numInitSeeds 5 -iters 1000 -coveragePct 0.9
+SIMPOINT_FLAGS = -maxK 30 -numInitSeeds 5 -iters 1000 -coveragePct 0.8
 
 ##############################################################
 
